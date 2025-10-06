@@ -1,6 +1,7 @@
 import express from "express";
 import pg from "pg";
 import dotenv from "dotenv";
+import { z } from "zod";
 
 const PORT = 3000;
 
@@ -18,6 +19,33 @@ const pool = new Pool({
 });
 
 app.use(express.json());
+
+// Zod Validation Schemas
+const playerSchema = z.object({
+  id: z.number().int().positive(),
+  name: z.string().min(1).max(100),
+  join_date: z.string().date(),
+});
+/*
+const playerUpdateSchema = z.object({
+  name: z.string().min(1).max(100),
+  join_date: z.string().date(),
+});
+
+const gameSchema = z.object({
+  id: z.number().int().positive(),
+  title: z.string().min(1).max(100),
+  genre: z.string().min(1).max(50),
+});
+
+const scoreSchema = z.object({
+  id: z.number().int().positive(),
+  player_id: z.number().int().positive(),
+  game_id: z.number().int().positive(),
+  score: z.number().int().nonnegative(),
+  date_played: z.string().date(),
+});
+*/
 
 // Task 1: List All Players and Their Scores
 // GET /players-scores
@@ -123,16 +151,24 @@ app.get("/favorite-games", async (req, res) => {
   }
 });
 
-// POST - Create a new player
+// POST - Create a new player (with Zod)
 app.post("/players", async (req, res) => {
-  const { id, name, join_date } = req.body;
   try {
+    const validatedData = playerSchema.parse(req.body);
+    const { id, name, join_date } = validatedData;
+    
     const result = await pool.query(
       "INSERT INTO players (id, name, join_date) VALUES ($1, $2, $3) RETURNING *",
       [id, name, join_date]
     );
     res.json(result.rows[0]);
   } catch (err) {
+    if (err instanceof z.ZodError) {
+      return res.status(400).json({ 
+        error: "Validation failed", 
+        details: err.errors 
+      });
+    }
     res.status(500).send(err.message);
   }
 });
